@@ -32,11 +32,14 @@ def read_vault_file(path: Path) -> tuple[bytes, bytes, bytes, int]:
         
         # It checks if the values are the right size and types
         if (
-            len(salt) != SALT_LENGTH
+            data.get("version") != 1
+            or data.get("kdf") != "pbkdf2-hmac-sha256"
+            or len(salt) != SALT_LENGTH
             or len(nonce) != NONCE_LENGTH
-            or not isinstance(iterations, int)
+            or len(ciphertext) < 16
+            or type(iterations) is not int
             or iterations <= 0
-        ): 
+        ):
             raise ValueError("Vault header has the wrong size")
     # The error jusst means that the field is missing, or the text is broken, or a value is the wrong type
     except (KeyError, ValueError, TypeError, AttributeError) as e: 

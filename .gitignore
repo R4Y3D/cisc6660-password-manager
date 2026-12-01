@@ -48,3 +48,5 @@ htmlcov/
 *.vault.tmp
 *.tmp
 demos/test_vault*.vault
+vaults/
+
