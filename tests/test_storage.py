@@ -96,6 +96,8 @@ def test_vault_session_crud_and_autolock(tmp_path):
     added = session.add_entry("github.com", "rayed", "DummyPass!99", notes="class repo")
     assert len(session.list_entries()) == 1
     assert len(session.list_entries("git")) == 1
+    updated = session.update_entry(added["id"], "github.com", "rayed_updated", "NewDummyPass!99", notes="updated")
+    assert updated is not None and updated["username"] == "rayed_updated"
     assert session.delete_entry(added["id"]) is True
     assert session.list_entries() == []
 

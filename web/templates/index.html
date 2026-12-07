@@ -12,23 +12,38 @@
       }
     } catch {}
   </script>
-  <title>CISC 6660 Password Vault</title>
+  <title>VaultGuard - Password Manager</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <h1>CISC 6660 Password Vault</h1>
-        <p class="subtitle">AES-256-GCM encrypted vault with PBKDF2 key protection</p>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <rect x="9" y="10" width="6" height="5" rx="1"/>
+            <path d="M10 10V8a2 2 0 1 1 4 0v2"/>
+          </svg>
+        </span>
+        <div>
+          <h1>VaultGuard</h1>
+          <p class="subtitle">Personal Password Manager</p>
+        </div>
       </div>
+
+      <nav class="primary-nav" role="tablist" aria-label="Workspace mode">
+        <button type="button" role="tab" id="tab-vault" aria-selected="true" tabindex="0">Vault</button>
+        <button type="button" role="tab" id="tab-curtain" aria-selected="false" tabindex="-1">Behind the Curtain</button>
+      </nav>
+
       <div class="topbar-controls">
         <span id="session-badge" class="session-badge" data-state="locked" aria-live="polite">Locked</span>
         <button type="button" id="lock-btn" class="btn btn-secondary btn-sm" hidden>Lock</button>
-        <button type="button" id="settings-trigger" class="btn btn-ghost btn-sm" popovertarget="settings-popover">Appearance</button>
-        <div id="settings-popover" popover="auto" class="popover-panel" aria-label="Appearance settings">
+        <button type="button" id="settings-trigger" class="btn btn-ghost btn-sm" popovertarget="appearance-popover">Theme</button>
+        <div id="appearance-popover" popover="auto" class="popover-panel" aria-label="Appearance settings">
           <fieldset class="theme-fieldset">
-            <legend>Color theme</legend>
+            <legend>Appearance</legend>
             <label><input type="radio" name="theme" value="light dark" checked> System default</label>
             <label><input type="radio" name="theme" value="light"> Light</label>
             <label><input type="radio" name="theme" value="dark"> Dark</label>
@@ -41,298 +56,388 @@
   <main class="container">
     <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
 
-    <nav class="tablist" role="tablist" aria-label="Main sections">
-      <button type="button" role="tab" id="tab-vault" aria-selected="true" tabindex="0">My Vault</button>
-      <button type="button" role="tab" id="tab-demos" aria-selected="false" tabindex="-1">Live Security Demos</button>
-    </nav>
-
-    <!-- TAB 1: MY VAULT -->
+    <!-- =========================================================
+         TAB 1: REAL END-USER PASSWORD MANAGER
+         ========================================================= -->
     <section id="panel-vault" role="tabpanel" aria-labelledby="tab-vault">
 
-      <!-- LOCKED VIEW: Single centered card with Unlock / Create toggle -->
-      <div id="vault-locked-view" class="center-stage">
-        <article class="card auth-card">
-          <div class="segmented" role="group" aria-label="Vault mode">
+      <!-- LOCKED SCREEN -->
+      <div id="vault-locked-view" class="lock-stage">
+        <article class="card lock-card">
+          <div class="lock-hero">
+            <div class="lock-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </div>
+            <h2 id="lock-heading">Unlock your vault</h2>
+            <p id="lock-subtext" class="lead">Enter your master password to access your saved logins.</p>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Vault action">
             <button type="button" id="mode-unlock-btn" class="seg-btn" aria-pressed="true">Unlock Vault</button>
             <button type="button" id="mode-create-btn" class="seg-btn" aria-pressed="false">Create New Vault</button>
           </div>
 
-          <!-- UNLOCK PANE -->
-          <div id="pane-unlock">
-            <p class="lead">Pick your encrypted vault file and enter your master password to unlock your logins.</p>
-            <form id="unlock-form" method="POST" action="/api/vault/unlock">
-              <div class="field">
-                <label for="unlock-vault-select">Vault file</label>
-                <div class="row-inline">
-                  <select id="unlock-vault-select" name="vault_name" required>
-                    <option value="">Loading vaults...</option>
-                  </select>
-                  <button type="button" id="refresh-vaults-btn" class="btn btn-secondary">Refresh</button>
-                </div>
+          <form id="unlock-form" method="POST" action="/api/vault/unlock">
+            <div class="field">
+              <label for="unlock-vault-select">Select vault</label>
+              <div class="row-inline">
+                <select id="unlock-vault-select" name="vault_name" required>
+                  <option value="">Loading vaults...</option>
+                </select>
+                <button type="button" id="refresh-vaults-btn" class="btn btn-secondary">Refresh</button>
               </div>
+            </div>
 
-              <div class="field">
-                <label for="unlock-password">Master password</label>
-                <div class="password-wrap">
-                  <input
-                    id="unlock-password"
-                    name="master_password"
-                    type="password"
-                    autocomplete="current-password"
-                    required
-                  >
-                  <button
-                    type="button"
-                    class="btn btn-ghost toggle-pw"
-                    data-target="unlock-password"
-                    aria-pressed="false"
-                    aria-label="Show master password"
-                  >Show</button>
-                </div>
-              </div>
-
-              <div class="stack-actions">
-                <button type="submit" class="btn btn-primary btn-full">Unlock Vault</button>
-                <button type="button" id="inspect-locked-raw-btn" class="btn btn-ghost btn-full">
-                  View Encrypted File (See Scrambled Data)
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <!-- CREATE PANE -->
-          <div id="pane-create" hidden>
-            <p class="lead">Choose a name and a strong master password. Everything is locked inside one `.vault` file.</p>
-            <form id="create-form" method="POST" action="/api/vault/create">
-              <div class="field">
-                <label for="create-vault-name">Vault name</label>
+            <div class="field">
+              <label for="unlock-password">Master password</label>
+              <div class="password-wrap">
                 <input
-                  id="create-vault-name"
-                  name="vault_name"
-                  type="text"
-                  placeholder="class_demo"
-                  pattern="[A-Za-z0-9_\-]{1,48}"
-                  autocorrect="off"
-                  autocapitalize="none"
-                  spellcheck="false"
-                  aria-describedby="vault-name-help"
+                  id="unlock-password"
+                  name="master_password"
+                  type="password"
+                  autocomplete="current-password"
                   required
                 >
-                <span id="vault-name-help" class="hint">Letters, numbers, hyphens, or underscores only.</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost toggle-pw"
+                  data-target="unlock-password"
+                  aria-pressed="false"
+                  aria-label="Show master password"
+                >Show</button>
               </div>
+            </div>
 
-              <div class="field">
-                <label for="create-password">Master password</label>
-                <div class="password-wrap">
-                  <input
-                    id="create-password"
-                    name="master_password"
-                    type="password"
-                    autocomplete="new-password"
-                    aria-describedby="create-pw-strength"
-                    required
-                  >
-                  <button
-                    type="button"
-                    class="btn btn-ghost toggle-pw"
-                    data-target="create-password"
-                    aria-pressed="false"
-                    aria-label="Show new master password"
-                  >Show</button>
-                </div>
-                <span id="create-pw-strength" class="hint">Tip: Use at least 12 characters with mixed letters, numbers, and symbols.</span>
-              </div>
+            <button type="submit" class="btn btn-primary btn-full">Unlock</button>
+          </form>
 
-              <button type="submit" class="btn btn-primary btn-full">Create &amp; Unlock Vault</button>
-            </form>
-          </div>
-        </article>
-      </div>
-
-      <!-- UNLOCKED VIEW: Clean single-column list + modal for adding -->
-      <div id="vault-unlocked-view" hidden>
-        <div class="vault-bar">
-          <search class="search-box">
-            <form id="search-form" method="GET" action="/api/entries">
-              <label for="search-input" class="visually-hidden">Search saved logins</label>
+          <form id="create-form" method="POST" action="/api/vault/create" hidden>
+            <div class="field">
+              <label for="create-vault-name">Vault name</label>
               <input
-                id="search-input"
-                name="q"
-                type="search"
-                placeholder="Search by website or username..."
+                id="create-vault-name"
+                name="vault_name"
+                type="text"
+                placeholder="personal"
+                pattern="[A-Za-z0-9_\-]{1,48}"
                 autocorrect="off"
                 autocapitalize="none"
                 spellcheck="false"
+                aria-describedby="vault-name-help"
+                required
               >
-            </form>
-          </search>
-          <div class="vault-bar-actions">
-            <button type="button" id="open-add-btn" class="btn btn-primary">+ Add Login</button>
-            <button type="button" id="vault-menu-btn" class="btn btn-secondary" popovertarget="vault-menu">Vault Options</button>
-            <div id="vault-menu" popover="auto" class="popover-panel" aria-label="Vault security options">
-              <div class="popover-stack">
-                <button type="button" id="inspect-unlocked-raw-btn" class="btn btn-ghost btn-full">View Encrypted File</button>
-                <button type="button" id="open-rekey-btn" class="btn btn-ghost btn-full">Change Master Password</button>
-                <div class="field popover-field">
-                  <label for="timeout-select">Auto-lock after inactivity</label>
-                  <select id="timeout-select" name="timeout_seconds">
-                    <option value="60">1 minute</option>
-                    <option value="300" selected>5 minutes</option>
-                    <option value="900">15 minutes</option>
-                  </select>
-                </div>
-              </div>
+              <span id="vault-name-help" class="hint">Letters, numbers, hyphens, or underscores.</span>
             </div>
-          </div>
-        </div>
 
-        <article class="card">
-          <div class="entries-header">
-            <h2>Saved Logins (<span id="entries-count">0</span>)</h2>
+            <div class="field">
+              <label for="create-password">Master password</label>
+              <div class="password-wrap">
+                <input
+                  id="create-password"
+                  name="master_password"
+                  type="password"
+                  autocomplete="new-password"
+                  aria-describedby="create-pw-strength"
+                  required
+                >
+                <button
+                  type="button"
+                  class="btn btn-ghost toggle-pw"
+                  data-target="create-password"
+                  aria-pressed="false"
+                  aria-label="Show new master password"
+                >Show</button>
+              </div>
+              <span id="create-pw-strength" class="hint">Make it memorable and strong (12+ characters recommended).</span>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full">Create &amp; Open Vault</button>
+          </form>
+        </article>
+      </div>
+
+      <!-- UNLOCKED APP SHELL -->
+      <div id="vault-unlocked-view" class="app-shell" hidden>
+        <aside class="app-sidebar" aria-label="Vault navigation">
+          <button type="button" id="open-add-btn" class="btn btn-primary btn-full">+ New Login</button>
+
+          <div class="sidebar-group" role="group" aria-label="Filter logins">
+            <p class="sidebar-heading">Vault</p>
+            <button type="button" class="nav-filter" data-filter="all" aria-pressed="true">
+              <span>All Logins</span>
+              <span id="count-all" class="count-pill">0</span>
+            </button>
+            <button type="button" class="nav-filter" data-filter="strong" aria-pressed="false">
+              <span>Strong Passwords</span>
+              <span id="count-strong" class="count-pill">0</span>
+            </button>
+            <button type="button" class="nav-filter" data-filter="review" aria-pressed="false">
+              <span>Needs Review</span>
+              <span id="count-review" class="count-pill">0</span>
+            </button>
+          </div>
+
+          <div class="sidebar-group" role="group" aria-label="Vault tools">
+            <p class="sidebar-heading">Tools</p>
+            <button type="button" id="open-gen-btn" class="nav-filter">
+              <span>Password Generator</span>
+            </button>
+            <button type="button" id="open-settings-btn" class="nav-filter">
+              <span>Security Settings</span>
+            </button>
+          </div>
+        </aside>
+
+        <div class="app-main">
+          <div class="app-search-bar">
+            <search class="search-box">
+              <form id="search-form" method="GET" action="/api/entries">
+                <label for="search-input" class="visually-hidden">Search saved logins</label>
+                <input
+                  id="search-input"
+                  name="q"
+                  type="search"
+                  placeholder="Search logins by website or username..."
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                >
+              </form>
+            </search>
             <span id="clipboard-status" class="clipboard-pill" aria-live="polite" hidden></span>
           </div>
 
-          <div id="empty-vault-state" class="empty-state" hidden>
-            <p class="empty-title">Your vault is unlocked and ready.</p>
-            <p class="hint">No passwords saved yet. Click below to encrypt and store your first login.</p>
+          <!-- Empty State -->
+          <div id="empty-vault-state" class="card empty-state" hidden>
+            <p class="empty-title">Your vault is empty</p>
+            <p class="hint">Store your websites, usernames, and passwords securely in one place.</p>
             <button type="button" id="empty-add-btn" class="btn btn-primary">+ Add Your First Login</button>
           </div>
 
-          <div id="entries-table-region" tabindex="0" role="region" aria-labelledby="vault-table-caption" class="table-wrapper">
-            <table id="entries-table">
-              <caption id="vault-table-caption" class="visually-hidden">Saved credentials</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Website / App</th>
-                  <th scope="col">Username</th>
-                  <th scope="col">Password</th>
-                  <th scope="col">Notes</th>
-                  <th scope="col">Remove</th>
-                </tr>
-              </thead>
-              <tbody id="entries-tbody"></tbody>
-            </table>
+          <!-- Master-Detail View -->
+          <div id="master-detail-grid" class="master-detail">
+            <div class="card list-pane">
+              <ul id="items-list" class="item-list" aria-label="Saved logins"></ul>
+              <p id="no-match-msg" class="hint empty-filter-msg" hidden>No logins match this filter.</p>
+            </div>
+
+            <article id="detail-pane" class="card detail-pane" aria-live="polite">
+              <div id="detail-placeholder" class="detail-placeholder">
+                <p class="hint">Select a login from the list to view, copy, or edit its credentials.</p>
+              </div>
+
+              <div id="detail-content" hidden>
+                <header class="detail-header">
+                  <div class="detail-title-group">
+                    <span id="detail-avatar" class="site-avatar" aria-hidden="true">A</span>
+                    <div>
+                      <h2 id="detail-site">example.com</h2>
+                      <p id="detail-meta" class="hint"></p>
+                    </div>
+                  </div>
+                  <div class="detail-header-actions">
+                    <button type="button" id="detail-edit-btn" class="btn btn-secondary btn-sm">Edit</button>
+                    <button type="button" id="detail-delete-btn" class="btn btn-danger btn-sm">Delete</button>
+                  </div>
+                </header>
+
+                <div class="detail-fields">
+                  <div class="detail-field-row">
+                    <div>
+                      <span class="field-caption">Username / Email</span>
+                      <p id="detail-username" class="field-value"></p>
+                    </div>
+                    <button type="button" id="detail-copy-user" class="btn btn-secondary btn-sm">Copy</button>
+                  </div>
+
+                  <div class="detail-field-row">
+                    <div>
+                      <span class="field-caption">Password</span>
+                      <p id="detail-password" class="field-value pw-mono">••••••••••••</p>
+                    </div>
+                    <div class="detail-btn-group">
+                      <button type="button" id="detail-toggle-pw" class="btn btn-secondary btn-sm" aria-pressed="false">Show</button>
+                      <button type="button" id="detail-copy-pw" class="btn btn-primary btn-sm">Copy</button>
+                    </div>
+                  </div>
+
+                  <div class="detail-field-row">
+                    <div>
+                      <span class="field-caption">Password Health</span>
+                      <p id="detail-health-text" class="field-value"></p>
+                    </div>
+                    <span id="detail-health-pill" class="strength-pill" data-rating="none">-</span>
+                  </div>
+
+                  <div class="detail-field-row">
+                    <div>
+                      <span class="field-caption">Notes</span>
+                      <p id="detail-notes" class="field-value"></p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
           </div>
-        </article>
+        </div>
       </div>
     </section>
 
-    <!-- TAB 2: LIVE SECURITY DEMOS (One demo on screen at a time) -->
-    <section id="panel-demos" role="tabpanel" aria-labelledby="tab-demos" hidden>
-      <div class="demo-shell">
-        <p class="demo-disclaimer">
-          Safe Presentation Mode: Every demo below runs on fake sample data only and never touches your real vault.
-        </p>
-
-        <div class="demo-nav" role="tablist" aria-label="Security demonstrations">
-          <button type="button" role="tab" class="demo-pill" data-demo="pipeline" aria-selected="true" tabindex="0">1. How Encryption Works</button>
-          <button type="button" role="tab" class="demo-pill" data-demo="salt" aria-selected="false" tabindex="-1">2. Why Salts Matter</button>
-          <button type="button" role="tab" class="demo-pill" data-demo="tamper" aria-selected="false" tabindex="-1">3. Tamper Detection</button>
-          <button type="button" role="tab" class="demo-pill" data-demo="brute" aria-selected="false" tabindex="-1">4. Guessing Speed</button>
-          <button type="button" role="tab" class="demo-pill" data-demo="bench" aria-selected="false" tabindex="-1">5. Speed Check</button>
+    <!-- =========================================================
+         TAB 2: BEHIND THE CURTAIN (CRYPTOGRAPHY ARCHITECTURE & PROOFS)
+         ========================================================= -->
+    <section id="panel-curtain" role="tabpanel" aria-labelledby="tab-curtain" hidden>
+      <div class="curtain-shell">
+        <div class="curtain-banner card">
+          <div>
+            <h2>Behind the Curtain: Applied Cryptography Inspector</h2>
+            <p class="hint">
+              Pull back the password manager interface to inspect how PBKDF2-HMAC-SHA256 and AES-256-GCM work under the hood.
+              All interactive proofs run on isolated dummy data so real vault secrets are never exposed.
+            </p>
+          </div>
+          <div class="pipeline-strip" aria-label="Cryptographic pipeline overview">
+            <div class="pipe-step"><strong>1. Input</strong><span>Master Password + 16B Salt</span></div>
+            <div class="pipe-arrow" aria-hidden="true">-&gt;</div>
+            <div class="pipe-step"><strong>2. Key Derivation</strong><span>PBKDF2 (600,000 rounds)</span></div>
+            <div class="pipe-arrow" aria-hidden="true">-&gt;</div>
+            <div class="pipe-step"><strong>3. Encrypt + Tag</strong><span>AES-256-GCM + 12B Nonce</span></div>
+            <div class="pipe-arrow" aria-hidden="true">-&gt;</div>
+            <div class="pipe-step"><strong>4. Safe Write</strong><span>Atomic .tmp -&gt; .vault</span></div>
+          </div>
         </div>
 
-        <!-- DEMO 1: PIPELINE -->
-        <article id="demo-pane-pipeline" class="card demo-stage" role="tabpanel">
-          <h2>1. How Your Password Gets Locked &amp; Unlocked</h2>
+        <div class="demo-nav" role="tablist" aria-label="Cryptographic demonstrations">
+          <button type="button" role="tab" class="demo-pill" data-demo="raw" aria-selected="true" tabindex="0">1. Vault File on Disk</button>
+          <button type="button" role="tab" class="demo-pill" data-demo="pipeline" aria-selected="false" tabindex="-1">2. Step-by-Step Pipeline</button>
+          <button type="button" role="tab" class="demo-pill" data-demo="salt" aria-selected="false" tabindex="-1">3. Salt Isolation</button>
+          <button type="button" role="tab" class="demo-pill" data-demo="tamper" aria-selected="false" tabindex="-1">4. Tamper Detection</button>
+          <button type="button" role="tab" class="demo-pill" data-demo="brute" aria-selected="false" tabindex="-1">5. Guessing Rate</button>
+          <button type="button" role="tab" class="demo-pill" data-demo="bench" aria-selected="false" tabindex="-1">6. Speed Benchmark</button>
+        </div>
+
+        <!-- DEMO 1: RAW VAULT FILE ON DISK -->
+        <article id="demo-pane-raw" class="card demo-stage" role="tabpanel">
+          <h2>1. Ciphertext Opacity: Inspect the Encrypted <code>.vault</code> File</h2>
           <p class="plain-summary">
-            Watch the 5 steps that turn a readable login into locked, tamper-proof data using a secret key derived from your master password.
+            Pick any <code>.vault</code> file on disk to inspect its raw JSON structure. Notice that the 16-byte <strong>salt</strong> and 12-byte <strong>nonce</strong> are stored in the header, while the logins and 16-byte authentication tag appear as unreadable base64 bytes.
+          </p>
+          <form id="demo-raw-form" class="inline-form-compact">
+            <div class="field">
+              <label for="curtain-vault-select">Vault file on disk</label>
+              <select id="curtain-vault-select">
+                <option value="">Loading vaults...</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Inspect Raw File</button>
+          </form>
+          <div id="demo-raw-output" class="demo-output"></div>
+        </article>
+
+        <!-- DEMO 2: STEP-BY-STEP PIPELINE -->
+        <article id="demo-pane-pipeline" class="card demo-stage" role="tabpanel" hidden>
+          <h2>2. Key Derivation &amp; Encryption Pipeline (Pause Mode)</h2>
+          <p class="plain-summary">
+            Pause at each cryptographic milestone using dummy credentials to inspect the raw hex and base64 intermediates: Salt -&gt; PBKDF2 Derived Key -&gt; Fresh Nonce -&gt; AES-GCM Ciphertext &amp; Tag -&gt; Tag-Verified Decryption.
           </p>
           <form id="demo-debug-form">
             <details class="sub-details">
-              <summary>Customize sample login values (optional)</summary>
+              <summary>Customize dummy credentials (optional)</summary>
               <div class="inline-form">
                 <div class="field">
-                  <label for="demo-master">Sample master password</label>
+                  <label for="demo-master">Dummy master password</label>
                   <input id="demo-master" type="text" value="demo_master_pw_123" required>
                 </div>
                 <div class="field">
-                  <label for="demo-site">Sample site</label>
+                  <label for="demo-site">Dummy site</label>
                   <input id="demo-site" type="text" value="dummy-portal.edu" required>
                 </div>
                 <div class="field">
-                  <label for="demo-user">Sample username</label>
+                  <label for="demo-user">Dummy username</label>
                   <input id="demo-user" type="text" value="demo_student@example.edu" required>
                 </div>
                 <div class="field">
-                  <label for="demo-pw">Sample password</label>
+                  <label for="demo-pw">Dummy password</label>
                   <input id="demo-pw" type="text" value="DummyCred!2026" required>
                 </div>
               </div>
             </details>
             <div class="actions-row">
-              <button type="button" id="demo-step-btn" class="btn btn-primary">Walk Through Step by Step</button>
-              <button type="button" id="demo-next-step-btn" class="btn btn-secondary" hidden>Next Step</button>
-              <button type="submit" class="btn btn-ghost">Show All 5 Steps at Once</button>
+              <button type="button" id="demo-step-btn" class="btn btn-primary">Step Through (Pause Mode)</button>
+              <button type="button" id="demo-next-step-btn" class="btn btn-secondary" hidden>Next Milestone</button>
+              <button type="submit" class="btn btn-ghost">Run All 5 Steps</button>
             </div>
           </form>
           <div id="demo-debug-output" class="demo-output"></div>
         </article>
 
-        <!-- DEMO 2: SALT -->
+        <!-- DEMO 3: SALT ISOLATION -->
         <article id="demo-pane-salt" class="card demo-stage" role="tabpanel" hidden>
-          <h2>2. Why Every Vault Needs a Unique Salt</h2>
+          <h2>3. Salt Isolation Proof: Same Password, Different Derived Keys</h2>
           <p class="plain-summary">
-            If two people happen to pick the exact same master password, a random 16-byte salt ensures they still get two completely different encryption keys.
+            Different ciphertexts alone do not isolate a salt's effect because nonces also randomize ciphertext. This test feeds the identical dummy password into two vaults with distinct salts and prints the actual 256-bit derived keys to prove <code>Key_A != Key_B</code>.
           </p>
           <form id="demo-salt-form" class="inline-form-compact">
             <div class="field">
-              <label for="salt-demo-pw">Same sample password for both vaults</label>
+              <label for="salt-demo-pw">Shared dummy password</label>
               <input id="salt-demo-pw" type="text" value="demo_shared_password_123" required>
             </div>
-            <button type="submit" class="btn btn-primary">Compare Two Vaults</button>
+            <button type="submit" class="btn btn-primary">Compare Derived Keys</button>
           </form>
           <div id="demo-salt-output" class="demo-output"></div>
         </article>
 
-        <!-- DEMO 3: TAMPER -->
+        <!-- DEMO 4: TAMPER DETECTION -->
         <article id="demo-pane-tamper" class="card demo-stage" role="tabpanel" hidden>
-          <h2>3. What Happens If Someone Alters the File</h2>
+          <h2>4. Single-Byte Tamper Detection (AEAD Tag Verification)</h2>
           <p class="plain-summary">
-            AES-GCM seals the vault with a 16-byte authentication tag. Even changing a single bit anywhere in the encrypted file breaks the seal and blocks access.
+            Creates a temporary dummy vault, flips 1 bit in the encrypted ciphertext, and attempts to load it. AES-256-GCM checks the 16-byte authentication tag first and rejects the vault before exposing any bytes.
           </p>
           <form id="demo-tamper-form" class="inline-form-compact">
             <div class="field">
-              <label for="tamper-byte-idx">Which byte to alter (0 = first byte)</label>
+              <label for="tamper-byte-idx">Byte index to flip</label>
               <input id="tamper-byte-idx" type="number" min="0" max="500" value="0" class="input-compact">
             </div>
-            <button type="submit" class="btn btn-primary">Flip 1 Bit &amp; Try to Open</button>
+            <button type="submit" class="btn btn-primary">Flip 1 Bit &amp; Test Load</button>
           </form>
           <div id="demo-tamper-output" class="demo-output"></div>
         </article>
 
-        <!-- DEMO 4: BRUTE FORCE -->
+        <!-- DEMO 5: BOUNDED GUESSING -->
         <article id="demo-pane-brute" class="card demo-stage" role="tabpanel" hidden>
-          <h2>4. Weak vs. Strong Passwords Against Guessing</h2>
+          <h2>5. Bounded Guessing Experiment (Guesses per Second)</h2>
           <p class="plain-summary">
-            Our key derivation repeats 600,000 math rounds per password guess. Weak dictionary words are guessed right away, while long random passwords slow attackers down dramatically.
+            Runs a small 20-word dictionary test against a weak password (<code>letmein</code>) and a strong 20-character random password, reporting measured guesses per second and projecting throughput at 600,000 PBKDF2 iterations.
           </p>
           <form id="demo-brute-form" class="inline-form-compact">
             <div class="field">
-              <label for="brute-iters">Test speed setting (rounds per guess)</label>
+              <label for="brute-iters">Test KDF iterations</label>
               <select id="brute-iters">
-                <option value="25000">25,000 rounds (faster demo)</option>
-                <option value="50000" selected>50,000 rounds (balanced)</option>
-                <option value="100000">100,000 rounds (closer to full)</option>
+                <option value="25000">25,000 iterations</option>
+                <option value="50000" selected>50,000 iterations</option>
+                <option value="100000">100,000 iterations</option>
               </select>
             </div>
-            <button type="submit" class="btn btn-primary">Run Guessing Test</button>
+            <button type="submit" class="btn btn-primary">Run Bounded Test</button>
           </form>
           <div id="demo-brute-output" class="demo-output"></div>
         </article>
 
-        <!-- DEMO 5: BENCHMARK -->
+        <!-- DEMO 6: BENCHMARK -->
         <article id="demo-pane-bench" class="card demo-stage" role="tabpanel" hidden>
-          <h2>5. Real-World Speed Check</h2>
+          <h2>6. Performance Benchmark (KDF vs. AES-GCM)</h2>
           <p class="plain-summary">
-            Unlocking takes a brief intentional pause (~85 ms) to slow down attackers, while encrypting and decrypting your saved logins happens in fractions of a millisecond.
+            Measures average execution time across multiple runs: 600,000-round PBKDF2 key derivation vs. AES-256-GCM authenticated encryption and decryption.
           </p>
           <form id="demo-bench-form" class="inline-form-compact">
             <div class="field">
-              <label for="bench-rounds">Test repetitions</label>
+              <label for="bench-rounds">Cipher rounds</label>
               <input id="bench-rounds" type="number" min="10" max="200" value="50" class="input-compact">
             </div>
-            <button type="submit" class="btn btn-primary">Measure Speed</button>
+            <button type="submit" class="btn btn-primary">Run Benchmark</button>
           </form>
           <div id="demo-bench-output" class="demo-output"></div>
         </article>
@@ -340,13 +445,14 @@
     </section>
   </main>
 
-  <!-- MODAL: ADD LOGIN -->
-  <dialog id="add-dialog" aria-labelledby="add-dialog-title">
+  <!-- MODAL: ADD / EDIT LOGIN -->
+  <dialog id="entry-dialog" aria-labelledby="entry-dialog-title">
     <div class="dialog-header-row">
-      <h1 id="add-dialog-title" class="dialog-title">Add New Login</h1>
-      <button type="button" id="add-cancel-x" class="btn btn-ghost btn-sm" aria-label="Close">Close</button>
+      <h1 id="entry-dialog-title" class="dialog-title">Add Login</h1>
+      <button type="button" id="entry-cancel-x" class="btn btn-ghost btn-sm" aria-label="Close">Close</button>
     </div>
-    <form id="add-entry-form" method="POST" action="/api/entries">
+    <form id="entry-form" method="POST" action="/api/entries">
+      <input type="hidden" id="entry-edit-id" value="">
       <div class="field">
         <label for="entry-site">Website or app</label>
         <input
@@ -405,14 +511,71 @@
 
       <div class="field">
         <label for="entry-notes">Notes (optional)</label>
-        <input id="entry-notes" name="notes" type="text" placeholder="e.g. Student portal">
+        <input id="entry-notes" name="notes" type="text" placeholder="Optional details">
       </div>
 
-      <p id="add-error" class="error-text" role="alert" hidden></p>
+      <p id="entry-error" class="error-text" role="alert" hidden></p>
 
       <div class="dialog-actions">
-        <button type="button" id="add-cancel-btn" class="btn btn-secondary">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Login</button>
+        <button type="button" id="entry-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="submit" id="entry-submit-btn" class="btn btn-primary">Save Login</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: STANDALONE PASSWORD GENERATOR -->
+  <dialog id="gen-dialog" closedby="any" aria-labelledby="gen-dialog-title">
+    <div class="dialog-header-row">
+      <h1 id="gen-dialog-title" class="dialog-title">Password Generator</h1>
+      <button type="button" id="gen-close-btn" class="btn btn-ghost btn-sm">Close</button>
+    </div>
+    <p class="dialog-body">Generates high-entropy random passwords using Python's <code>secrets</code> CSPRNG.</p>
+    <div class="gen-output-box">
+      <code id="standalone-gen-pw" class="pw-mono gen-display">-</code>
+      <span id="standalone-gen-rating" class="strength-pill" data-rating="strong">strong</span>
+    </div>
+    <div class="field">
+      <label for="standalone-gen-range">Length: <strong id="standalone-gen-len-label">20</strong> characters</label>
+      <input id="standalone-gen-range" type="range" min="12" max="48" value="20">
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="standalone-gen-refresh" class="btn btn-secondary">Regenerate</button>
+      <button type="button" id="standalone-gen-copy" class="btn btn-primary">Copy Password</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: VAULT SECURITY SETTINGS -->
+  <dialog id="settings-dialog" aria-labelledby="settings-dialog-title">
+    <div class="dialog-header-row">
+      <h1 id="settings-dialog-title" class="dialog-title">Security Settings</h1>
+      <button type="button" id="settings-close-btn" class="btn btn-ghost btn-sm">Close</button>
+    </div>
+
+    <div class="field">
+      <label for="timeout-select">Auto-lock after inactivity</label>
+      <select id="timeout-select" name="timeout_seconds">
+        <option value="60">1 minute</option>
+        <option value="300" selected>5 minutes</option>
+        <option value="900">15 minutes</option>
+      </select>
+    </div>
+
+    <hr class="divider">
+
+    <h2 class="section-subtitle">Change Master Password</h2>
+    <p class="dialog-body">Generates a fresh 16-byte salt and atomically re-encrypts every login in your vault.</p>
+    <form id="rekey-form" method="POST" action="/api/vault/change-password">
+      <div class="field">
+        <label for="rekey-old">Current master password</label>
+        <input id="rekey-old" name="old_password" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label for="rekey-new">New master password</label>
+        <input id="rekey-new" name="new_password" type="password" autocomplete="new-password" required>
+      </div>
+      <p id="rekey-error" class="error-text" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="submit" class="btn btn-primary">Update Master Password</button>
       </div>
     </form>
   </dialog>
@@ -425,37 +588,6 @@
       <button value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
       <button value="confirm" class="btn btn-danger">Delete</button>
     </form>
-  </dialog>
-
-  <!-- MODAL: CHANGE MASTER PASSWORD -->
-  <dialog id="rekey-dialog" aria-labelledby="rekey-dialog-title">
-    <h1 id="rekey-dialog-title" class="dialog-title">Change Master Password</h1>
-    <p class="dialog-body">Creates a brand-new random salt and re-locks every saved login with your new password.</p>
-    <form id="rekey-form" method="POST" action="/api/vault/change-password">
-      <div class="field">
-        <label for="rekey-old">Current master password</label>
-        <input id="rekey-old" name="old_password" type="password" autocomplete="current-password" autofocus required>
-      </div>
-      <div class="field">
-        <label for="rekey-new">New master password</label>
-        <input id="rekey-new" name="new_password" type="password" autocomplete="new-password" required>
-      </div>
-      <p id="rekey-error" class="error-text" role="alert" hidden></p>
-      <div class="dialog-actions">
-        <button type="button" id="rekey-cancel-btn" class="btn btn-secondary">Cancel</button>
-        <button type="submit" class="btn btn-primary">Update Master Password</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- MODAL: RAW VAULT FILE VIEWER -->
-  <dialog id="raw-dialog" closedby="any" aria-labelledby="raw-dialog-title">
-    <div class="dialog-header-row">
-      <h1 id="raw-dialog-title" class="dialog-title">Encrypted Vault File</h1>
-      <button type="button" id="raw-close-btn" class="btn btn-secondary btn-sm">Close</button>
-    </div>
-    <p class="dialog-body">This is what is actually saved on your hard drive. Without your master password, the ciphertext cannot be read.</p>
-    <pre id="raw-json-pre" class="code-block"></pre>
   </dialog>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>

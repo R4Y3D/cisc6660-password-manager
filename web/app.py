@@ -121,7 +121,11 @@ def create_app(vaults_dir: Path | None = None) -> Flask:
         query = request.args.get("q", "")
         try:
             entries = session.list_entries(query=query)
-            return jsonify({"entries": entries, "session": session.status()})
+            enriched = []
+            for entry in entries:
+                rating, problems = check_strength(entry.get("password", ""))
+                enriched.append({**entry, "strength": rating, "strength_problems": problems})
+            return jsonify({"entries": enriched, "session": session.status()})
         except SessionLockedError as exc:
             return jsonify({"error": str(exc), "locked": True}), 401
         except TamperDetectedError as exc:
@@ -137,7 +141,36 @@ def create_app(vaults_dir: Path | None = None) -> Flask:
                 password=body.get("password", ""),
                 notes=body.get("notes", ""),
             )
-            return jsonify({"entry": entry, "session": session.status()}), 201
+            rating, problems = check_strength(entry.get("password", ""))
+            return jsonify({
+                "entry": {**entry, "strength": rating, "strength_problems": problems},
+                "session": session.status(),
+            }), 201
+        except SessionLockedError as exc:
+            return jsonify({"error": str(exc), "locked": True}), 401
+        except TamperDetectedError as exc:
+            return jsonify({"error": str(exc), "tamper_or_auth_failed": True}), 403
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.put("/api/entries/<entry_id>")
+    def api_entries_update(entry_id: str):
+        body: dict[str, Any] = request.get_json(silent=True) or {}
+        try:
+            updated = session.update_entry(
+                entry_id=entry_id,
+                site=body.get("site", ""),
+                username=body.get("username", ""),
+                password=body.get("password", ""),
+                notes=body.get("notes", ""),
+            )
+            if updated is None:
+                return jsonify({"error": "Entry not found."}), 404
+            rating, problems = check_strength(updated.get("password", ""))
+            return jsonify({
+                "entry": {**updated, "strength": rating, "strength_problems": problems},
+                "session": session.status(),
+            })
         except SessionLockedError as exc:
             return jsonify({"error": str(exc), "locked": True}), 401
         except TamperDetectedError as exc:

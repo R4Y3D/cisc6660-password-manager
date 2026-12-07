@@ -8,7 +8,7 @@ def test_web_vault_lifecycle_and_demos(tmp_path):
     # Home page renders
     home = client.get("/")
     assert home.status_code == 200
-    assert b"CISC 6660 Password Vault" in home.data
+    assert b"VaultGuard" in home.data
 
     # Create & unlock vault
     res = client.post(
@@ -30,6 +30,15 @@ def test_web_vault_lifecycle_and_demos(tmp_path):
     list_res = client.get("/api/entries?q=fordham")
     assert list_res.status_code == 200
     assert len(list_res.get_json()["entries"]) == 1
+    assert list_res.get_json()["entries"][0]["strength"] in ("weak", "okay", "strong")
+
+    # Update entry
+    upd_res = client.put(
+        f"/api/entries/{entry_id}",
+        json={"site": "fordham.edu", "username": "student_new", "password": "StrongUpdated!2026", "notes": "updated"},
+    )
+    assert upd_res.status_code == 200
+    assert upd_res.get_json()["entry"]["username"] == "student_new"
 
     # Raw encrypted file view
     raw_res = client.get("/api/vault/raw")

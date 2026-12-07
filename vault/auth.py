@@ -170,6 +170,42 @@ class VaultSession:
             write_vault_file(path, salt, iterations, fresh_nonce, new_ct)
             return entry
 
+    def update_entry(
+        self, entry_id: str, site: str, username: str, password: str, notes: str = ""
+    ) -> dict[str, Any] | None:
+        site = site.strip()
+        username = username.strip()
+        if not site or not username or not password:
+            raise ValueError("Site, username, and password are required.")
+
+        with self._lock:
+            path, key = self._check_unlocked()
+            salt, old_nonce, old_ct, iterations = read_vault_file(path)
+            if salt != self._salt:
+                self._clear_key()
+                raise TamperDetectedError("Vault salt changed unexpectedly on disk.")
+            plaintext = decrypt_payload(old_ct, old_nonce, key)
+            entries = json.loads(plaintext.decode("utf-8")).get("entries", [])
+
+            updated_entry = None
+            for entry in entries:
+                if entry.get("id") == entry_id:
+                    entry["site"] = site
+                    entry["username"] = username
+                    entry["password"] = password
+                    entry["notes"] = notes.strip()
+                    entry["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    updated_entry = entry
+                    break
+
+            if updated_entry is None:
+                return None
+
+            serialized = json.dumps({"entries": entries}).encode("utf-8")
+            fresh_nonce, new_ct = encrypt_payload(serialized, key)
+            write_vault_file(path, salt, iterations, fresh_nonce, new_ct)
+            return updated_entry
+
     def delete_entry(self, entry_id: str) -> bool:
         with self._lock:
             path, key = self._check_unlocked()
