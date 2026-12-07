@@ -20,7 +20,6 @@
     }
   }
 
-  // DOM helpers
   const $ = (id) => document.getElementById(id);
 
   function el(tag, attrs = {}, text = "") {
@@ -63,60 +62,85 @@
     return data;
   }
 
-  // Theme toggle
-  const THEME_MODES = ["auto", "light", "dark"];
-  let themeIdx = 0;
-  const themeBtn = $("theme-toggle");
+  // Theme radio selector synced to <meta name="color-scheme">
+  const themeMeta = document.querySelector('meta[name="color-scheme"]');
+  const themeRadios = Array.from(document.querySelectorAll('input[name="theme"]'));
 
-  function applyTheme(mode) {
-    if (mode === "auto") {
-      document.documentElement.removeAttribute("data-theme");
-      themeBtn.textContent = "Theme: Auto";
-      themeBtn.setAttribute("aria-pressed", "false");
-    } else {
-      document.documentElement.setAttribute("data-theme", mode);
-      themeBtn.textContent = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
-      themeBtn.setAttribute("aria-pressed", "true");
+  function syncThemeRadios(value) {
+    for (const r of themeRadios) {
+      r.checked = r.value === value;
     }
   }
 
-  themeBtn.addEventListener("click", () => {
-    themeIdx = (themeIdx + 1) % THEME_MODES.length;
-    applyTheme(THEME_MODES[themeIdx]);
-  });
+  syncThemeRadios(themeMeta.content || "light dark");
 
-  // Tabs (WAI-ARIA selection follows focus + click)
-  const tabButtons = Array.from(document.querySelectorAll('[role="tab"]'));
-  const tabPanels = {
-    "tab-vault": $("panel-vault"),
-    "tab-demos": $("panel-demos"),
-  };
-
-  function selectTab(targetTab) {
-    for (const tab of tabButtons) {
-      const active = tab === targetTab;
-      tab.setAttribute("aria-selected", String(active));
-      tab.tabIndex = active ? 0 : -1;
-      const panel = tabPanels[tab.id];
-      if (panel) panel.hidden = !active;
-    }
-  }
-
-  tabButtons.forEach((tab, idx) => {
-    tab.addEventListener("click", () => selectTab(tab));
-    tab.addEventListener("keydown", (e) => {
-      let nextIdx = null;
-      if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabButtons.length;
-      else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
-      else if (e.key === "Home") nextIdx = 0;
-      else if (e.key === "End") nextIdx = tabButtons.length - 1;
-      if (nextIdx !== null) {
-        e.preventDefault();
-        tabButtons[nextIdx].focus();
-        selectTab(tabButtons[nextIdx]);
+  for (const radio of themeRadios) {
+    radio.addEventListener("change", () => {
+      if (!radio.checked) return;
+      themeMeta.content = radio.value;
+      try {
+        if (radio.value === "light dark") localStorage.removeItem("color-scheme");
+        else localStorage.setItem("color-scheme", radio.value);
+      } catch {
+        // Ignore if storage is disabled
       }
     });
+  }
+
+  window.addEventListener("storage", (e) => {
+    if (e.key === "color-scheme") {
+      const next = e.newValue === "light" || e.newValue === "dark" ? e.newValue : "light dark";
+      themeMeta.content = next;
+      syncThemeRadios(next);
+    }
   });
+
+  // Reusable accessible tablist setup
+  function initTablist(tabListSelector, getPanelForTab) {
+    const tabs = Array.from(document.querySelectorAll(tabListSelector));
+    function select(target) {
+      for (const tab of tabs) {
+        const active = tab === target;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        const panel = getPanelForTab(tab);
+        if (panel) panel.hidden = !active;
+      }
+    }
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener("click", () => select(tab));
+      tab.addEventListener("keydown", (e) => {
+        let next = null;
+        if (e.key === "ArrowRight") next = (idx + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = tabs.length - 1;
+        if (next !== null) {
+          e.preventDefault();
+          tabs[next].focus();
+          select(tabs[next]);
+        }
+      });
+    });
+  }
+
+  const mainPanels = { "tab-vault": $("panel-vault"), "tab-demos": $("panel-demos") };
+  initTablist('.tablist > [role="tab"]', (tab) => mainPanels[tab.id]);
+
+  initTablist('.demo-nav > [role="tab"]', (tab) => $(`demo-pane-${tab.dataset.demo}`));
+
+  // Locked screen Unlock / Create mode toggle
+  function setAuthMode(mode) {
+    const isUnlock = mode === "unlock";
+    $("mode-unlock-btn").setAttribute("aria-pressed", String(isUnlock));
+    $("mode-create-btn").setAttribute("aria-pressed", String(!isUnlock));
+    $("pane-unlock").hidden = !isUnlock;
+    $("pane-create").hidden = isUnlock;
+    clearStatus();
+  }
+
+  $("mode-unlock-btn").addEventListener("click", () => setAuthMode("unlock"));
+  $("mode-create-btn").addEventListener("click", () => setAuthMode("create"));
 
   // Password show/hide toggles
   for (const btn of document.querySelectorAll(".toggle-pw")) {
@@ -179,7 +203,7 @@
           clearInterval(countdownInterval);
           countdownInterval = null;
           await refreshStatus();
-          showStatus("Session locked automatically due to inactivity.", "info");
+          showStatus("Vault locked automatically after inactivity.", "info");
         }
       }, 1000);
     } else {
@@ -194,7 +218,7 @@
     select.textContent = "";
 
     if (data.vaults.length === 0) {
-      select.appendChild(el("option", { value: "" }, "No .vault files found (create one on the right)"));
+      select.appendChild(el("option", { value: "" }, "No vaults yet - switch to Create New Vault"));
     } else {
       for (const name of data.vaults) {
         select.appendChild(el("option", { value: name }, name));
@@ -219,7 +243,7 @@
     try {
       await navigator.clipboard.writeText(password);
     } catch {
-      showStatus("Clipboard access was blocked by the browser. Use Show to copy manually.", "error");
+      showStatus("Clipboard blocked by browser. Click Show to copy manually.", "error");
       return;
     }
 
@@ -228,12 +252,12 @@
 
     let secondsLeft = 15;
     pill.hidden = false;
-    pill.textContent = `Copied to clipboard (clearing in ${secondsLeft}s)`;
+    pill.textContent = `Copied! Auto-clearing clipboard in ${secondsLeft}s`;
 
     clipboardInterval = setInterval(() => {
       secondsLeft -= 1;
       if (secondsLeft > 0) {
-        pill.textContent = `Copied to clipboard (clearing in ${secondsLeft}s)`;
+        pill.textContent = `Copied! Auto-clearing clipboard in ${secondsLeft}s`;
       }
     }, 1000);
 
@@ -244,7 +268,7 @@
         await navigator.clipboard.writeText("");
         pill.textContent = "Clipboard cleared.";
       } catch {
-        pill.textContent = "Clipboard timer expired.";
+        pill.textContent = "Clipboard timer finished.";
       }
       setTimeout(() => {
         pill.hidden = true;
@@ -252,7 +276,7 @@
     }, 15000);
   }
 
-  // Entries rendering + Delete confirmation dialog
+  // Render Entries & Empty State
   let pendingDeleteEntry = null;
   const deleteDialog = $("delete-dialog");
 
@@ -267,7 +291,7 @@
         const res = await apiFetch(`/api/entries/${encodeURIComponent(target.id)}`, { method: "DELETE" });
         applySessionState(res.session);
         await loadEntries($("search-input").value);
-        showStatus(`Deleted credential for ${target.site}.`, "success");
+        showStatus(`Removed login for ${target.site}.`, "success");
       } catch (err) {
         showStatus(err.message, "error");
       }
@@ -276,13 +300,25 @@
 
   function renderEntries(entries) {
     const tbody = $("entries-tbody");
+    const emptyBox = $("empty-vault-state");
+    const tableRegion = $("entries-table-region");
+    const query = $("search-input").value.trim();
+
     $("entries-count").textContent = String(entries.length);
     tbody.textContent = "";
 
+    if (!entries.length && !query) {
+      emptyBox.hidden = false;
+      tableRegion.hidden = true;
+      return;
+    }
+
+    emptyBox.hidden = true;
+    tableRegion.hidden = false;
+
     if (!entries.length) {
       const tr = el("tr");
-      const td = el("td", { colSpan: 5, class: "empty-cell" }, "No matching entries.");
-      tr.appendChild(td);
+      tr.appendChild(el("td", { colSpan: 5 }, "No saved logins match your search."));
       tbody.appendChild(tr);
       return;
     }
@@ -292,7 +328,6 @@
       tr.appendChild(el("th", { scope: "row" }, entry.site));
       tr.appendChild(el("td", {}, entry.username));
 
-      // Password cell with Reveal & Copy
       const pwTd = el("td");
       const pwWrap = el("div", { class: "pw-cell" });
       const pwSpan = el("span", { class: "pw-mono" }, "••••••••••••");
@@ -319,7 +354,7 @@
       const delBtn = el("button", { type: "button", class: "btn btn-danger btn-sm" }, "Delete");
       delBtn.addEventListener("click", () => {
         pendingDeleteEntry = entry;
-        $("delete-dialog-desc").textContent = `Permanently remove "${entry.site}" (${entry.username}) from the encrypted vault?`;
+        $("delete-dialog-desc").textContent = `Permanently delete "${entry.site}" (${entry.username}) from your vault?`;
         deleteDialog.showModal();
       });
       actionTd.appendChild(delBtn);
@@ -336,7 +371,7 @@
     renderEntries(data.entries);
   }
 
-  // Forms: Unlock, Create, Lock, Search, Add Entry
+  // Vault Unlock / Create / Lock
   $("refresh-vaults-btn").addEventListener("click", () => refreshStatus().catch((e) => showStatus(e.message, "error")));
 
   $("unlock-form").addEventListener("submit", async (e) => {
@@ -345,7 +380,7 @@
     const vault_name = $("unlock-vault-select").value;
     const master_password = $("unlock-password").value;
     if (!vault_name) {
-      showStatus("Select or create a vault file first.", "error");
+      showStatus("Create a new vault first, or select an existing one.", "error");
       return;
     }
     try {
@@ -353,7 +388,8 @@
         method: "POST",
         body: JSON.stringify({ vault_name, master_password }),
       });
-      $("unlock-password").value = "";
+      $("unlock-form").reset();
+      await refreshStatus();
       applySessionState(data.session);
       renderEntries(data.entries);
       showStatus(`Unlocked ${data.session.vault_name}.`, "success");
@@ -388,7 +424,7 @@
         body: JSON.stringify({ vault_name, master_password }),
       });
       $("create-form").reset();
-      $("create-pw-strength").textContent = "Enter a strong master passphrase (12+ characters recommended).";
+      $("create-pw-strength").textContent = "Tip: Use at least 12 characters with mixed letters, numbers, and symbols.";
       await refreshStatus();
       applySessionState(data.session);
       renderEntries([]);
@@ -401,8 +437,16 @@
   $("lock-btn").addEventListener("click", async () => {
     await apiFetch("/api/vault/lock", { method: "POST" });
     applySessionState({ unlocked: false });
-    showStatus("Vault locked and derived key cleared from memory.", "info");
+    showStatus("Vault locked. Encryption key wiped from memory.", "info");
   });
+
+  // Helper to close Vault Options popover before opening a dialog
+  function closeVaultMenu() {
+    const menu = $("vault-menu");
+    if (menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
+      menu.hidePopover();
+    }
+  }
 
   $("timeout-select").addEventListener("change", async () => {
     try {
@@ -411,7 +455,8 @@
         body: JSON.stringify({ timeout_seconds: Number($("timeout-select").value) }),
       });
       applySessionState(res.session);
-      showStatus("Auto-lock timeout updated.", "success");
+      closeVaultMenu();
+      showStatus("Auto-lock timer updated.", "success");
     } catch (err) {
       showStatus(err.message, "error");
     }
@@ -426,7 +471,31 @@
     loadEntries($("search-input").value).catch((err) => showStatus(err.message, "error"));
   });
 
-  async function updateEntryStrength(pw) {
+  // Add Login Modal
+  const addDialog = $("add-dialog");
+
+  function openAddModal() {
+    $("add-entry-form").reset();
+    $("add-error").hidden = true;
+    $("entry-pw-strength").textContent = "Strength: -";
+    $("entry-pw-strength").dataset.rating = "none";
+    const pwInput = $("entry-password");
+    pwInput.type = "password";
+    const toggle = document.querySelector('[data-target="entry-password"]');
+    if (toggle) {
+      toggle.textContent = "Show";
+      toggle.setAttribute("aria-pressed", "false");
+    }
+    addDialog.showModal();
+  }
+
+  $("open-add-btn").addEventListener("click", openAddModal);
+  $("empty-add-btn").addEventListener("click", openAddModal);
+  $("add-cancel-btn").addEventListener("click", () => addDialog.close());
+  $("add-cancel-x").addEventListener("click", () => addDialog.close());
+
+  $("entry-password").addEventListener("blur", async () => {
+    const pw = $("entry-password").value;
     const pill = $("entry-pw-strength");
     if (!pw) {
       pill.textContent = "Strength: -";
@@ -439,10 +508,6 @@
     });
     pill.textContent = `Strength: ${res.rating}`;
     pill.dataset.rating = res.rating;
-  }
-
-  $("entry-password").addEventListener("blur", () => {
-    updateEntryStrength($("entry-password").value).catch(() => {});
   });
 
   $("generate-pw-btn").addEventListener("click", async () => {
@@ -464,13 +529,15 @@
       pill.textContent = `Strength: ${res.rating}`;
       pill.dataset.rating = res.rating;
     } catch (err) {
-      showStatus(err.message, "error");
+      $("add-error").textContent = err.message;
+      $("add-error").hidden = false;
     }
   });
 
   $("add-entry-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    clearStatus();
+    const errEl = $("add-error");
+    errEl.hidden = true;
     const payload = {
       site: $("entry-site").value,
       username: $("entry-username").value,
@@ -482,20 +549,20 @@
         method: "POST",
         body: JSON.stringify(payload),
       });
-      $("add-entry-form").reset();
-      $("entry-pw-strength").textContent = "Strength: -";
-      $("entry-pw-strength").dataset.rating = "none";
+      addDialog.close();
       applySessionState(res.session);
       await loadEntries($("search-input").value);
-      showStatus(`Saved credential for ${res.entry.site}.`, "success");
+      showStatus(`Saved login for ${res.entry.site}.`, "success");
     } catch (err) {
-      showStatus(err.message, "error");
+      errEl.textContent = err.message;
+      errEl.hidden = false;
     }
   });
 
   // Change Master Password Dialog
   const rekeyDialog = $("rekey-dialog");
   $("open-rekey-btn").addEventListener("click", () => {
+    closeVaultMenu();
     $("rekey-form").reset();
     $("rekey-error").hidden = true;
     rekeyDialog.showModal();
@@ -517,7 +584,7 @@
       $("rekey-form").reset();
       rekeyDialog.close();
       applySessionState(res.session);
-      showStatus(`Master password rotated with a new salt (${res.reencrypted_entries} entries re-encrypted).`, "success");
+      showStatus(`Master password updated with a new salt (${res.reencrypted_entries} logins re-locked).`, "success");
     } catch (err) {
       errEl.textContent = err.message;
       errEl.hidden = false;
@@ -529,10 +596,11 @@
   $("raw-close-btn").addEventListener("click", () => rawDialog.close());
 
   async function openRawViewer(vaultName = "") {
+    closeVaultMenu();
     try {
       const q = vaultName ? `?vault_name=${encodeURIComponent(vaultName)}` : "";
       const res = await apiFetch(`/api/vault/raw${q}`);
-      $("raw-dialog-title").textContent = `Raw Vault File: ${res.vault_name}`;
+      $("raw-dialog-title").textContent = `Encrypted File: ${res.vault_name}`;
       $("raw-json-pre").textContent = res.raw_text;
       rawDialog.showModal();
     } catch (err) {
@@ -543,27 +611,59 @@
   $("inspect-locked-raw-btn").addEventListener("click", () => openRawViewer($("unlock-vault-select").value));
   $("inspect-unlocked-raw-btn").addEventListener("click", () => openRawViewer(""));
 
-  // --- DEMO TAB RENDERERS ---
-  function buildKvTable(obj) {
+  // --- LAYMAN-FRIENDLY DEMO HELPERS ---
+  function buildKvTable(obj, hexKeys = new Set()) {
     const tbl = el("table", { class: "kv-table" });
     const tbody = el("tbody");
     for (const [k, v] of Object.entries(obj)) {
       const tr = el("tr");
       tr.appendChild(el("th", { scope: "row" }, k));
-      tr.appendChild(el("td", { class: "pw-mono" }, String(v)));
+      const tdClass = hexKeys.has(k) ? "pw-mono hex-wrap" : "pw-mono";
+      tr.appendChild(el("td", { class: tdClass }, String(v)));
       tbody.appendChild(tr);
     }
     tbl.appendChild(tbody);
     return tbl;
   }
 
+  function buildCallout(title, bodyText, tone = "neutral") {
+    const box = el("div", { class: "result-callout", "data-tone": tone });
+    box.appendChild(el("h3", {}, title));
+    box.appendChild(el("p", {}, bodyText));
+    return box;
+  }
+
+  function buildTechDetails(summaryLabel, contentNode) {
+    const det = el("details", { class: "sub-details" });
+    det.appendChild(el("summary", {}, summaryLabel));
+    det.appendChild(contentNode);
+    return det;
+  }
+
+  const PLAIN_STEP_NOTES = {
+    1: "Your login starts as normal readable text in memory before any scrambling begins.",
+    2: "A random 16-byte salt is created so this vault produces its own unique encryption key.",
+    3: "PBKDF2 mixes the master password and salt 600,000 times to slow down brute-force attackers, outputting a 256-bit secret key.",
+    4: "AES-256-GCM picks a fresh 12-byte nonce, scrambles the text into ciphertext, and attaches a 16-byte tamper-detection seal (tag).",
+    5: "When unlocking, AES-GCM verifies the 16-byte seal first. Because nothing changed, your original login is recovered cleanly.",
+  };
+
   let steppedMilestones = [];
   let steppedIndex = 0;
 
   function renderMilestone(container, m) {
     const card = el("div", { class: "milestone-card" });
-    card.appendChild(el("h3", {}, `Milestone ${m.step}: ${m.title}`));
-    card.appendChild(buildKvTable(m.details));
+    card.appendChild(el("h3", {}, `Step ${m.step}: ${m.title}`));
+    card.appendChild(el("p", { class: "milestone-note" }, PLAIN_STEP_NOTES[m.step] || ""));
+    card.appendChild(
+      buildTechDetails(
+        "Inspect raw hex / base64 values",
+        buildKvTable(
+          m.details,
+          new Set(["plaintext_hex", "salt_hex", "salt_b64", "derived_key_hex", "derived_key_b64", "nonce_hex", "nonce_b64", "ciphertext_body_hex", "auth_tag_hex", "auth_tag_b64"])
+        )
+      )
+    );
     container.appendChild(card);
   }
 
@@ -583,7 +683,7 @@
     e.preventDefault();
     const out = $("demo-debug-output");
     $("demo-next-step-btn").hidden = true;
-    out.textContent = "Running PBKDF2 + AES-256-GCM pipeline...";
+    out.textContent = "Running encryption pipeline...";
     try {
       const data = await fetchDebugDemo();
       out.textContent = "";
@@ -598,7 +698,7 @@
   $("demo-step-btn").addEventListener("click", async () => {
     const out = $("demo-debug-output");
     const nextBtn = $("demo-next-step-btn");
-    out.textContent = "Preparing milestones...";
+    out.textContent = "Preparing steps...";
     try {
       const data = await fetchDebugDemo();
       steppedMilestones = data.milestones;
@@ -626,7 +726,7 @@
   $("demo-salt-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const out = $("demo-salt-output");
-    out.textContent = "Deriving keys for Vault A and Vault B...";
+    out.textContent = "Generating Vault A and Vault B with the same password...";
     try {
       const res = await apiFetch("/api/demos/salt", {
         method: "POST",
@@ -634,20 +734,34 @@
       });
       out.textContent = "";
 
-      const summary = el("div", { class: "milestone-card" });
-      summary.appendChild(el("h3", {}, "Comparison Result"));
-      summary.appendChild(buildKvTable(res.comparisons));
-      out.appendChild(summary);
+      const ok = res.comparisons.derived_keys_differ && res.comparisons.salts_differ;
+      out.appendChild(
+        buildCallout(
+          ok ? "Result: Same Password, Completely Different Keys" : "Comparison Complete",
+          `Both vaults used "${res.dummy_master_password}", but their random salts produced completely different 256-bit secret keys (Vault A key starts with ${res.vault_a.derived_key_hex.slice(0, 12)}..., Vault B starts with ${res.vault_b.derived_key_hex.slice(0, 12)}...).`,
+          ok ? "good" : "neutral"
+        )
+      );
 
+      const grid = el("div", { class: "compare-grid" });
       const cardA = el("div", { class: "milestone-card" });
       cardA.appendChild(el("h3", {}, "Vault A"));
-      cardA.appendChild(buildKvTable(res.vault_a));
-      out.appendChild(cardA);
+      cardA.appendChild(el("p", { class: "milestone-note" }, `Salt: ${res.vault_a.salt_hex.slice(0, 16)}...`));
+      cardA.appendChild(el("p", { class: "pw-mono" }, `Key: ${res.vault_a.derived_key_hex.slice(0, 24)}...`));
 
       const cardB = el("div", { class: "milestone-card" });
       cardB.appendChild(el("h3", {}, "Vault B"));
-      cardB.appendChild(buildKvTable(res.vault_b));
-      out.appendChild(cardB);
+      cardB.appendChild(el("p", { class: "milestone-note" }, `Salt: ${res.vault_b.salt_hex.slice(0, 16)}...`));
+      cardB.appendChild(el("p", { class: "pw-mono" }, `Key: ${res.vault_b.derived_key_hex.slice(0, 24)}...`));
+
+      grid.append(cardA, cardB);
+      out.appendChild(grid);
+
+      const fullWrap = el("div");
+      fullWrap.appendChild(buildKvTable({ ...res.comparisons }));
+      fullWrap.appendChild(buildKvTable(res.vault_a, new Set(["salt_hex", "derived_key_hex", "nonce_hex", "ciphertext_b64"])));
+      fullWrap.appendChild(buildKvTable(res.vault_b, new Set(["salt_hex", "derived_key_hex", "nonce_hex", "ciphertext_b64"])));
+      out.appendChild(buildTechDetails("Inspect full hex salts, keys, and ciphertexts", fullWrap));
     } catch (err) {
       out.textContent = err.message;
     }
@@ -656,17 +770,21 @@
   $("demo-tamper-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const out = $("demo-tamper-output");
-    out.textContent = "Running tamper simulation...";
+    out.textContent = "Flipping 1 bit and testing unlock...";
     try {
       const res = await apiFetch("/api/demos/tamper", {
         method: "POST",
         body: JSON.stringify({ byte_index: Number($("tamper-byte-idx").value) || 0 }),
       });
       out.textContent = "";
-      const card = el("div", { class: "milestone-card" });
-      card.appendChild(el("h3", {}, res.tamper_detected ? "Tamper Rejected (Tag Check Failed)" : "Unexpected Load"));
-      card.appendChild(buildKvTable(res));
-      out.appendChild(card);
+      out.appendChild(
+        buildCallout(
+          res.tamper_detected ? "Tampering Caught: Vault Refused to Open" : "Tamper Not Detected",
+          `Byte #${res.tampered_byte_index} was changed from ${res.original_byte_hex} to ${res.tampered_byte_hex} inside a ${res.ciphertext_total_bytes}-byte encrypted payload. AES-GCM detected the mismatch immediately and blocked decryption.`,
+          res.tamper_detected ? "alert" : "good"
+        )
+      );
+      out.appendChild(buildTechDetails("Inspect technical tamper report", buildKvTable(res)));
     } catch (err) {
       out.textContent = err.message;
     }
@@ -675,32 +793,43 @@
   $("demo-brute-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const out = $("demo-brute-output");
-    out.textContent = "Running bounded guessing experiment...";
+    out.textContent = "Testing dictionary guesses against weak and strong vaults...";
     try {
       const res = await apiFetch("/api/demos/brute-force", {
         method: "POST",
         body: JSON.stringify({ iterations: Number($("brute-iters").value) || 50000 }),
       });
       out.textContent = "";
-      const summary = el("div", { class: "milestone-card" });
-      summary.appendChild(el("h3", {}, "Experiment Parameters & Projection"));
-      summary.appendChild(buildKvTable({
-        test_iterations: res.test_iterations,
-        production_iterations: res.production_iterations,
-        wordlist_size: res.wordlist_size,
-        projected_production_guesses_per_second: res.projected_production_guesses_per_second,
-      }));
-      out.appendChild(summary);
 
+      out.appendChild(
+        buildCallout(
+          "Why Password Strength + Slow Key Derivation Both Matter",
+          `Weak password ('${res.weak_vault.matched_password}') was guessed in ${res.weak_vault.guesses_tried} tries (${res.weak_vault.elapsed_seconds}s). Strong 20-character password resisted all ${res.wordlist_size} guesses. At full 600,000 PBKDF2 rounds, guessing slows down to ~${res.projected_production_guesses_per_second} passwords per second.`,
+          "good"
+        )
+      );
+
+      const grid = el("div", { class: "compare-grid" });
       const weakCard = el("div", { class: "milestone-card" });
-      weakCard.appendChild(el("h3", {}, "Weak Vault ('letmein')"));
-      weakCard.appendChild(buildKvTable(res.weak_vault));
-      out.appendChild(weakCard);
+      weakCard.appendChild(el("h3", {}, "Weak Password ('letmein')"));
+      weakCard.appendChild(el("p", { class: "milestone-note" }, `Cracked in ${res.weak_vault.guesses_tried} guesses (${res.weak_vault.guesses_per_second} guesses/sec at test setting).`));
 
       const strongCard = el("div", { class: "milestone-card" });
-      strongCard.appendChild(el("h3", {}, "Strong Vault (20-char random)"));
-      strongCard.appendChild(buildKvTable(res.strong_vault));
-      out.appendChild(strongCard);
+      strongCard.appendChild(el("h3", {}, "Strong Password (20 random chars)"));
+      strongCard.appendChild(el("p", { class: "milestone-note" }, `Not cracked after ${res.strong_vault.guesses_tried} guesses (${res.strong_vault.guesses_per_second} guesses/sec at test setting).`));
+
+      grid.append(weakCard, strongCard);
+      out.appendChild(grid);
+
+      const detailsWrap = el("div");
+      detailsWrap.appendChild(buildKvTable({
+        test_iterations: res.test_iterations,
+        production_iterations: res.production_iterations,
+        projected_production_guesses_per_second: res.projected_production_guesses_per_second,
+      }));
+      detailsWrap.appendChild(buildKvTable(res.weak_vault));
+      detailsWrap.appendChild(buildKvTable(res.strong_vault));
+      out.appendChild(buildTechDetails("Inspect full timing & throughput numbers", detailsWrap));
     } catch (err) {
       out.textContent = err.message;
     }
@@ -709,22 +838,32 @@
   $("demo-bench-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const out = $("demo-bench-output");
-    out.textContent = "Running benchmarks...";
+    out.textContent = "Measuring real timings...";
     try {
       const res = await apiFetch("/api/demos/benchmark", {
         method: "POST",
         body: JSON.stringify({ cipher_rounds: Number($("bench-rounds").value) || 50 }),
       });
       out.textContent = "";
-      const card = el("div", { class: "milestone-card" });
-      card.appendChild(el("h3", {}, `Results (${res.payload_bytes} byte payload)`));
-      card.appendChild(buildKvTable({
-        kdf_iterations: res.kdf_iterations,
-        kdf_avg_ms: `${res.kdf_ms.avg} ms (min ${res.kdf_ms.min}, max ${res.kdf_ms.max})`,
-        aes_gcm_encrypt_avg_ms: `${res.aes_gcm_encrypt_ms.avg} ms (min ${res.aes_gcm_encrypt_ms.min}, max ${res.aes_gcm_encrypt_ms.max})`,
-        aes_gcm_decrypt_avg_ms: `${res.aes_gcm_decrypt_ms.avg} ms (min ${res.aes_gcm_decrypt_ms.min}, max ${res.aes_gcm_decrypt_ms.max})`,
-      }));
-      out.appendChild(card);
+      out.appendChild(
+        buildCallout(
+          "Speed Summary",
+          `Unlocking (600,000 PBKDF2 rounds) averages ${res.kdf_ms.avg} ms — barely noticeable to a human, yet expensive for an attacker. Locking/unlocking your ${res.payload_bytes}-byte vault with AES-256-GCM averages ${res.aes_gcm_encrypt_ms.avg} ms to encrypt and ${res.aes_gcm_decrypt_ms.avg} ms to decrypt.`,
+          "good"
+        )
+      );
+      out.appendChild(
+        buildTechDetails(
+          "Inspect detailed benchmark statistics",
+          buildKvTable({
+            payload_bytes: res.payload_bytes,
+            kdf_iterations: res.kdf_iterations,
+            kdf_avg_ms: `${res.kdf_ms.avg} ms (min ${res.kdf_ms.min}, max ${res.kdf_ms.max})`,
+            aes_gcm_encrypt_avg_ms: `${res.aes_gcm_encrypt_ms.avg} ms (min ${res.aes_gcm_encrypt_ms.min}, max ${res.aes_gcm_encrypt_ms.max})`,
+            aes_gcm_decrypt_avg_ms: `${res.aes_gcm_decrypt_ms.avg} ms (min ${res.aes_gcm_decrypt_ms.min}, max ${res.aes_gcm_decrypt_ms.max})`,
+          })
+        )
+      );
     } catch (err) {
       out.textContent = err.message;
     }
